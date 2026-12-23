@@ -1,24 +1,5 @@
-// =============================================================
-//  PUPPET LAB — main.js
-//  Редослед на работа:
-//  1. Шејдери  (GLSL програми кои се извршуваат на GPU)
-//  2. Коски    (хиерархија + матрици)
-//  3. Mesh     (геометрија на човечка фигура)
-//  4. Skinning (врзување на темиња за коски)
-//  5. Анимација (keyframe loop)
-//  6. Picking  (raycasting — кликаш на коска за да ја избереш)
-//  7. Drag     (влечење на глувче → ротација на коска)
-//  8. glTF/GLB import + auto-skinning (upload на сопствен модел)
-//  9. Рендер   (draw call секој фрејм)
-// =============================================================
-
 const { mat4, mat3, quat, vec3, vec4 } = glMatrix;
 
-// ─────────────────────────────────────────────
-// 1. ШЕЈДЕРИ
-// ─────────────────────────────────────────────
-
-// Главен vertex shader — skinning + осветлување
 const VS = `#version 300 es
 precision highp float;
 
@@ -47,7 +28,6 @@ void main() {
   gl_Position = u_projection * u_view * skinnedPos;
 }`;
 
-// Главен fragment shader — Lambertово осветлување + highlight на избрана коска
 const FS = `#version 300 es
 precision highp float;
 
@@ -56,8 +36,8 @@ in vec3 v_worldPos;
 
 uniform vec3 u_lightDir;
 uniform vec3 u_color;
-uniform vec3 u_highlightColor;  // боја за означена коска
-uniform float u_highlight;      // 0.0 = нормално, 1.0 = означено
+uniform vec3 u_highlightColor;
+uniform float u_highlight;
 
 out vec4 fragColor;
 
@@ -68,8 +48,6 @@ void main() {
   fragColor   = vec4(col * light, 1.0);
 }`;
 
-// Picking shader — рендерира секоја коска во различна боја (за детекција на клик)
-// Бојата е енкодирана ID: R=boneIndex, G=0, B=0
 const VS_PICK = `#version 300 es
 precision highp float;
 
@@ -81,7 +59,7 @@ uniform mat4 u_projection;
 uniform mat4 u_view;
 uniform mat4 u_boneMatrices[20];
 
-flat out int v_boneId;   // flat = без интерполација (важно за ID)
+flat out int v_boneId;
 
 void main() {
   mat4 skinMatrix =
@@ -90,7 +68,6 @@ void main() {
     a_boneWt.z * u_boneMatrices[int(a_boneIdx.z)] +
     a_boneWt.w * u_boneMatrices[int(a_boneIdx.w)];
 
-  // Примарна коска = онаа со најголема тежина (x компонента)
   v_boneId = int(a_boneIdx.x);
   gl_Position = u_projection * u_view * skinMatrix * vec4(a_position, 1.0);
 }`;
@@ -102,21 +79,16 @@ flat in int v_boneId;
 out vec4 fragColor;
 
 void main() {
-  // Енкодирај го bone ID во боја: ID → (R/255, 0, 0, 1)
-  // +1 за да не биде 0 (фон е чисто црно = ID 255 = "ништо")
   float r = float(v_boneId + 1) / 255.0;
   fragColor = vec4(r, 0.0, 0.0, 1.0);
 }`;
 
-// ─────────────────────────────────────────────
-// 2. ПОМОШНИ ФУНКЦИИ
-// ─────────────────────────────────────────────
 function compileShader(gl, type, src) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
-    throw new Error('Shader грешка: ' + gl.getShaderInfoLog(sh));
+    throw new Error('Shader error: ' + gl.getShaderInfoLog(sh));
   return sh;
 }
 
@@ -126,38 +98,35 @@ function createProgram(gl, vsSrc, fsSrc) {
   gl.attachShader(prog, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
-    throw new Error('Program грешка: ' + gl.getProgramInfoLog(prog));
+    throw new Error('Program error: ' + gl.getProgramInfoLog(prog));
   return prog;
 }
 
-// ─────────────────────────────────────────────
-// 3. КОСКЕНА ХИЕРАРХИЈА
-// ─────────────────────────────────────────────
 const BONES = [
-  { name: 'root',        parent: -1, localPos: [0, 0, 0]        }, // 0
-  { name: 'hips',        parent:  0, localPos: [0, 0.95, 0]     }, // 1
-  { name: 'spine',       parent:  1, localPos: [0, 0.15, 0]     }, // 2
-  { name: 'chest',       parent:  2, localPos: [0, 0.20, 0]     }, // 3
-  { name: 'neck',        parent:  3, localPos: [0, 0.22, 0]     }, // 4
-  { name: 'head',        parent:  4, localPos: [0, 0.12, 0]     }, // 5
+  { name: 'root',        parent: -1, localPos: [0, 0, 0]        },
+  { name: 'hips',        parent:  0, localPos: [0, 0.95, 0]     },
+  { name: 'spine',       parent:  1, localPos: [0, 0.15, 0]     },
+  { name: 'chest',       parent:  2, localPos: [0, 0.20, 0]     },
+  { name: 'neck',        parent:  3, localPos: [0, 0.22, 0]     },
+  { name: 'head',        parent:  4, localPos: [0, 0.12, 0]     },
 
-  { name: 'l_shoulder',  parent:  3, localPos: [-0.18, 0.18, 0] }, // 6
-  { name: 'l_upper_arm', parent:  6, localPos: [-0.08, 0,    0] }, // 7
-  { name: 'l_forearm',   parent:  7, localPos: [-0.25, 0,    0] }, // 8
-  { name: 'l_hand',      parent:  8, localPos: [-0.22, 0,    0] }, // 9
+  { name: 'l_shoulder',  parent:  3, localPos: [-0.18, 0.18, 0] },
+  { name: 'l_upper_arm', parent:  6, localPos: [-0.08, 0,    0] },
+  { name: 'l_forearm',   parent:  7, localPos: [-0.25, 0,    0] },
+  { name: 'l_hand',      parent:  8, localPos: [-0.22, 0,    0] },
 
-  { name: 'r_shoulder',  parent:  3, localPos: [ 0.18, 0.18, 0] }, // 10
-  { name: 'r_upper_arm', parent: 10, localPos: [ 0.08, 0,    0] }, // 11
-  { name: 'r_forearm',   parent: 11, localPos: [ 0.25, 0,    0] }, // 12
-  { name: 'r_hand',      parent: 12, localPos: [ 0.22, 0,    0] }, // 13
+  { name: 'r_shoulder',  parent:  3, localPos: [ 0.18, 0.18, 0] },
+  { name: 'r_upper_arm', parent: 10, localPos: [ 0.08, 0,    0] },
+  { name: 'r_forearm',   parent: 11, localPos: [ 0.25, 0,    0] },
+  { name: 'r_hand',      parent: 12, localPos: [ 0.22, 0,    0] },
 
-  { name: 'l_thigh',     parent:  1, localPos: [-0.10, -0.05, 0] }, // 14
-  { name: 'l_shin',      parent: 14, localPos: [ 0,    -0.45, 0] }, // 15
-  { name: 'l_foot',      parent: 15, localPos: [ 0,    -0.42, 0] }, // 16
+  { name: 'l_thigh',     parent:  1, localPos: [-0.10, -0.05, 0] },
+  { name: 'l_shin',      parent: 14, localPos: [ 0,    -0.45, 0] },
+  { name: 'l_foot',      parent: 15, localPos: [ 0,    -0.42, 0] },
 
-  { name: 'r_thigh',     parent:  1, localPos: [ 0.10, -0.05, 0] }, // 17
-  { name: 'r_shin',      parent: 17, localPos: [ 0,    -0.45, 0] }, // 18
-  { name: 'r_foot',      parent: 18, localPos: [ 0,    -0.42, 0] }, // 19
+  { name: 'r_thigh',     parent:  1, localPos: [ 0.10, -0.05, 0] },
+  { name: 'r_shin',      parent: 17, localPos: [ 0,    -0.45, 0] },
+  { name: 'r_foot',      parent: 18, localPos: [ 0,    -0.42, 0] },
 ];
 
 BONES.forEach(b => {
@@ -167,7 +136,6 @@ BONES.forEach(b => {
   b.worldMat   = mat4.create();
   b.invBindMat = mat4.create();
   b.finalMat   = mat4.create();
-  // Рачна ротација додадена од drag (одделена за да не се меша со анимација)
   b.manualRot  = quat.create();
 });
 
@@ -190,7 +158,6 @@ function updateBoneMatrices() {
   function visit(idx, parentWorld) {
     const b = BONES[idx];
 
-    // Комбинирај анимациска + рачна ротација: manual × anim
     const combined = quat.multiply(quat.create(), b.manualRot, b.localRot);
     quat.normalize(combined, combined);
 
@@ -202,9 +169,6 @@ function updateBoneMatrices() {
   visit(0, mat4.create());
 }
 
-// ─────────────────────────────────────────────
-// 4. ГЕНЕРИРАЊЕ MESH (вграден placeholder човечки модел)
-// ─────────────────────────────────────────────
 function buildCylinder(boneA, boneB, radius, segments) {
   const posA = [BONES[boneA].worldMat[12], BONES[boneA].worldMat[13], BONES[boneA].worldMat[14]];
   const posB = [BONES[boneB].worldMat[12], BONES[boneB].worldMat[13], BONES[boneB].worldMat[14]];
@@ -312,9 +276,6 @@ function buildHumanMesh() {
   ]);
 }
 
-// ─────────────────────────────────────────────
-// 5. АНИМАЦИЈА
-// ─────────────────────────────────────────────
 function deg2rad(d) { return d * Math.PI / 180; }
 
 function eulerQuat(ex, ey, ez) {
@@ -342,7 +303,6 @@ const ANIMATIONS = {
       { 14:[0,0,0],  15:[0,0,0],   17:[0,0,0],   7:[0,0,0],   11:[0,0,0],   8:[0,0,0],   12:[0,0,0],   2:[0,0,0]  }
     ]
   },
-  // Поза за pose-mode — без анимација, само рачна контрола
   pose: {
     fps: 1,
     frames: [ {} ]
@@ -351,7 +311,7 @@ const ANIMATIONS = {
 
 let currentAnim = 'idle';
 let animTime    = 0;
-let poseMode    = false;   // кога е вклучено, анимацијата е замрзната
+let poseMode    = false;
 
 function applyAnimation(anim, t) {
   const { frames, fps } = anim;
@@ -375,28 +335,16 @@ function applyAnimation(anim, t) {
   });
 }
 
-// ─────────────────────────────────────────────
-// 6. PICKING — детекција која коска е кликната
-// ─────────────────────────────────────────────
-// Начин на работа:
-//   а) Рендерирај ја сцената во offscreen framebuffer
-//      каде секоја коска има уникатна боја (R = boneID+1)
-//   б) При клик, прочитај ја бојата на пикселот под курсорот
-//   в) Декодирај ја бојата → bone ID
-
 function setupPickFramebuffer(gl, w, h) {
-  // Texture во која ќе рендерираме
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 
-  // Renderbuffer за depth (потребен за depth test)
   const rbo = gl.createRenderbuffer();
   gl.bindRenderbuffer(gl.RENDERBUFFER, rbo);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
 
-  // Framebuffer — прикачи texture + depth
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -406,21 +354,17 @@ function setupPickFramebuffer(gl, w, h) {
   return fbo;
 }
 
-// Прочитај го bone ID под пикселот (mx, my) во canvas координати
 function pickBoneAt(gl, pickFbo, pickProg, vao, mesh, uniforms, proj, view, boneData, mx, my) {
   const w = gl.canvas.width;
   const h = gl.canvas.height;
 
-  // Рендерирај во offscreen FBO
   gl.bindFramebuffer(gl.FRAMEBUFFER, pickFbo);
   gl.viewport(0, 0, w, h);
-  gl.clearColor(0, 0, 0, 1);   // фон = ID 255 = "ништо"
+  gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
 
   gl.useProgram(pickProg);
-  // ВАЖНО: имињата мора да се совпаѓаат со клучевите во `pick` објектот
-  // (uProj/uView/uBones), а не со скратени имиња (proj/view/bones).
   gl.uniformMatrix4fv(uniforms.uProj,  false, proj);
   gl.uniformMatrix4fv(uniforms.uView,  false, view);
   gl.uniformMatrix4fv(uniforms.uBones, false, boneData);
@@ -429,25 +373,20 @@ function pickBoneAt(gl, pickFbo, pickProg, vao, mesh, uniforms, proj, view, bone
   gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_INT, 0);
   gl.bindVertexArray(null);
 
-  // Прочитај пиксел — WebGL Y е обратен (0 = долу)
   const pixel = new Uint8Array(4);
   gl.readPixels(mx, h - my, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  // Декодирај: R = boneID+1, 0 = ништо кликнато
   const id = pixel[0] - 1;
   return (id >= 0 && id < BONES.length) ? id : -1;
 }
 
-// ─────────────────────────────────────────────
-// 7. DRAG — влечење на глувче → ротација
-// ─────────────────────────────────────────────
-let dragBone      = -1;   // индекс на коската која моментално се влечи (-1 кога не се влече)
-let lastPickedBone = -1;  // последно избраната коска — се памети и по mouseup, за dblclick reset
+let dragBone      = -1;
+let lastPickedBone = -1;
 let lastMouseX = 0;
 let lastMouseY = 0;
-const DRAG_SENSITIVITY = 0.008;  // радијани по пиксел
+const DRAG_SENSITIVITY = 0.008;
 
 function onMouseDown(e, gl, pickFbo, pickProg, vao, mesh, pickUniforms, proj, view, boneData) {
   const rect = gl.canvas.getBoundingClientRect();
@@ -461,14 +400,12 @@ function onMouseDown(e, gl, pickFbo, pickProg, vao, mesh, pickUniforms, proj, vi
     lastPickedBone = id;
     lastMouseX    = e.clientX;
     lastMouseY    = e.clientY;
-    poseMode      = true;   // замрзни ја анимацијата при рачна контрола
+    poseMode      = true;
 
-    // Означи ја избраната коска во sidebar
     document.querySelectorAll('.bone-list li').forEach((li, i) => {
       li.classList.toggle('selected', i === id);
     });
 
-    // Покажи го името во tooltip
     const tip = document.getElementById('bone-tip');
     if (tip) tip.textContent = BONES[id].name;
 
@@ -486,7 +423,6 @@ function onMouseMove(e) {
 
   const bone = BONES[dragBone];
 
-  // Примени инкрементална ротација врз manualRot на коската
   const rotY = quat.setAxisAngle(quat.create(), [0, 1, 0], dx * DRAG_SENSITIVITY);
   const rotX = quat.setAxisAngle(quat.create(), [1, 0, 0], dy * DRAG_SENSITIVITY);
 
@@ -499,52 +435,36 @@ function onMouseUp() {
   dragBone = -1;
 }
 
-// ─────────────────────────────────────────────
-// 8. glTF / GLB IMPORT + AUTO-SKINNING
-// ─────────────────────────────────────────────
-// Цел: корисникот upload-ира сопствен .gltf/.glb модел. Ние ја вадиме
-// само геометријата (позиции + нормали, триаголници) од сите meshes
-// во датотеката, ја центрираме/скалираме во истиот простор каде што
-// живее скелетот од 20 коски, и потоа автоматски ја "скинираме" —
-// секое теме добива тежини кон 1-2 најблиски коски (по растојание
-// точка→отсечка во bind pose), без потреба моделот да носи свој rig.
-//
-// Се игнорираат: материјали, текстури, animations, sopствен skeleton
-// (ако постои) — намерно, бидејќи барањето е да се користат ИСТИТЕ
-// 20 коски и истиот pose/walk/idle систем за секој upload-нат модел.
-
 const GLTF_COMPONENT_SIZES = {
-  5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4, // BYTE..FLOAT
+  5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4,
 };
 const GLTF_TYPE_COUNTS = {
   SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16,
 };
 
-// Парсира .glb (бинарен) во { json, binChunk }
 function parseGLB(arrayBuffer) {
   const dv = new DataView(arrayBuffer);
   const magic = dv.getUint32(0, true);
-  if (magic !== 0x46546c67) throw new Error('Не е валиден .glb фајл (погрешен magic).');
+  if (magic !== 0x46546c67) throw new Error('Invalid .glb file (wrong magic).');
 
-  let offset = 12; // header: magic(4) + version(4) + length(4)
+  let offset = 12;
   let json = null, bin = null;
 
   while (offset < dv.byteLength) {
     const chunkLen  = dv.getUint32(offset, true);
     const chunkType = dv.getUint32(offset + 4, true);
     const chunkData = arrayBuffer.slice(offset + 8, offset + 8 + chunkLen);
-    if (chunkType === 0x4e4f534a) { // 'JSON'
+    if (chunkType === 0x4e4f534a) {
       json = JSON.parse(new TextDecoder('utf-8').decode(chunkData));
-    } else if (chunkType === 0x004e4942) { // 'BIN\0'
+    } else if (chunkType === 0x004e4942) {
       bin = chunkData;
     }
     offset += 8 + chunkLen + (chunkLen % 4 ? 4 - (chunkLen % 4) : 0);
   }
-  if (!json) throw new Error('.glb нема JSON chunk.');
+  if (!json) throw new Error('.glb has no JSON chunk.');
   return { json, bin };
 }
 
-// Декодира data: URI или враќа null (надворешни .bin фајлови не се поддржани без upload на цела папка)
 function decodeDataUri(uri) {
   if (!uri || !uri.startsWith('data:')) return null;
   const comma = uri.indexOf(',');
@@ -559,7 +479,6 @@ function decodeDataUri(uri) {
   return new TextEncoder().encode(decodeURIComponent(data)).buffer;
 }
 
-// Прочитај accessor → плосната JS низа на броеви
 function readAccessor(json, buffers, accessorIdx) {
   const acc        = json.accessors[accessorIdx];
   const bufferView = json.bufferViews[acc.bufferView];
@@ -578,12 +497,12 @@ function readAccessor(json, buffers, accessorIdx) {
       const byteOff = elOffset + c * compSize;
       let val;
       switch (acc.componentType) {
-        case 5126: val = buffer.getFloat32(byteOff, true); break;          // FLOAT
-        case 5125: val = buffer.getUint32(byteOff, true);  break;          // UINT
-        case 5123: val = buffer.getUint16(byteOff, true);  break;          // USHORT
-        case 5122: val = buffer.getInt16(byteOff, true);   break;          // SHORT
-        case 5121: val = buffer.getUint8(byteOff);          break;         // UBYTE
-        case 5120: val = buffer.getInt8(byteOff);            break;        // BYTE
+        case 5126: val = buffer.getFloat32(byteOff, true); break;
+        case 5125: val = buffer.getUint32(byteOff, true);  break;
+        case 5123: val = buffer.getUint16(byteOff, true);  break;
+        case 5122: val = buffer.getInt16(byteOff, true);   break;
+        case 5121: val = buffer.getUint8(byteOff);          break;
+        case 5120: val = buffer.getInt8(byteOff);            break;
         default: val = 0;
       }
       out[i * numComps + c] = val;
@@ -592,7 +511,6 @@ function readAccessor(json, buffers, accessorIdx) {
   return out;
 }
 
-// Главна функција: glTF JSON + бинарни буфери → { positions, normals, indices } (geometry-only, во локален простор)
 function extractGeometryFromGLTF(json, binBuffers) {
   const bufferViews = json.bufferViews || [];
   const dataViews = binBuffers.map(b => new DataView(b));
@@ -646,7 +564,6 @@ function extractGeometryFromGLTF(json, binBuffers) {
         }
 
         if (!norm) {
-          // Нема нормали во фајлот → пресметај флет нормали по триаголник
           const startVtx = vertOffset;
           const flat = new Float32Array(vertCount * 3);
           const triStart = allIdx.length - (prim.indices !== undefined
@@ -682,7 +599,6 @@ function extractGeometryFromGLTF(json, binBuffers) {
   return { positions: allPos, normals: allNorm, indices: allIdx };
 }
 
-// 3x3 нормал-матрица (inverse-transpose) од 4x4
 function mat3FromMat4Normal(m4) {
   const m3 = mat3.create();
   mat3.fromMat4(m3, m4);
@@ -691,7 +607,6 @@ function mat3FromMat4Normal(m4) {
   return m3;
 }
 
-// Растојание од точка `p` до отсечка [a,b]; враќа { dist, t } каде t∈[0,1] е позицијата по отсечката
 function pointSegmentDistance(p, a, b) {
   const ab = vec3.sub(vec3.create(), b, a);
   const len2 = vec3.squaredLength(ab);
@@ -703,14 +618,11 @@ function pointSegmentDistance(p, a, b) {
   return { dist: vec3.distance(p, closest), t };
 }
 
-// Нормализира upload-натиот mesh (центрирање + скалирање) во просторот на скелетот,
-// потоа доделува bone weights по близина до коскените отсечки во bind pose.
 function normalizeAndAutoSkin(geometry) {
   const { positions, normals, indices } = geometry;
   const vertCount = positions.length / 3;
-  if (vertCount === 0) throw new Error('Моделот нема геометрија (0 темиња).');
+  if (vertCount === 0) throw new Error('Model has no geometry (0 vertices).');
 
-  // 1) Bounding box на upload-натата геометрија
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < vertCount; i++) {
@@ -724,11 +636,9 @@ function normalizeAndAutoSkin(geometry) {
   const size   = [max[0]-min[0], max[1]-min[1], max[2]-min[2]];
   const height = Math.max(size[1], 1e-5);
 
-  // Скелетот (bind pose) е висок приближно од root(y=0) до head-врв (~1.85)
   const SKELETON_HEIGHT = 1.85;
   const scale = SKELETON_HEIGHT / height;
 
-  // 2) Применти transform: центрирај по X/Z, постави основа (min.y) на y=0, скалирај
   const outPos = new Float32Array(vertCount * 3);
   for (let i = 0; i < vertCount; i++) {
     outPos[i*3]   = (positions[i*3]   - center[0]) * scale;
@@ -736,7 +646,6 @@ function normalizeAndAutoSkin(geometry) {
     outPos[i*3+2] = (positions[i*3+2] - center[2]) * scale;
   }
 
-  // 3) Отсечки на коските во bind pose (worldMat од BONES, веќе computeBindPose())
   const segments = BONES.map((b, i) => {
     if (b.parent === -1) return null;
     const p = BONES[b.parent];
@@ -747,7 +656,6 @@ function normalizeAndAutoSkin(geometry) {
     };
   }).filter(Boolean);
 
-  // 4) За секое теме, најди ги 2 најблиски коскени отсечки → тежини по инверзна дистанца
   const boneIdxAttr = new Float32Array(vertCount * 4);
   const boneWtAttr  = new Float32Array(vertCount * 4);
 
@@ -767,7 +675,6 @@ function normalizeAndAutoSkin(geometry) {
       }
     }
 
-    // Инверзна дистанца (со мал epsilon да не дели со нула) → нормализирани тежини
     const eps = 1e-4;
     const w1 = 1 / (best1.dist + eps);
     const w2 = 1 / (best2.dist + eps);
@@ -813,7 +720,6 @@ function recomputeFlatNormals(positions, indices) {
   return Array.from(out);
 }
 
-// Прочита .gltf (JSON, со надворешни/data-uri буфери) или .glb (бинарен) фајл → skinned mesh
 async function loadModelFile(file) {
   const isGLB = file.name.toLowerCase().endsWith('.glb');
   let json, binBuffers = [];
@@ -825,7 +731,7 @@ async function loadModelFile(file) {
     binBuffers = (json.buffers || []).map((buf, i) => {
       if (i === 0 && bin && !buf.uri) return bin;
       const decoded = decodeDataUri(buf.uri);
-      if (!decoded) throw new Error('Надворешни .bin фајлови без data-URI не се поддржани — exportирај го моделот со "embed buffers" опцијата.');
+      if (!decoded) throw new Error('External .bin files without data-URI are not supported — export the model with the "embed buffers" option.');
       return decoded;
     });
   } else {
@@ -833,32 +739,27 @@ async function loadModelFile(file) {
     json = JSON.parse(text);
     binBuffers = (json.buffers || []).map(buf => {
       const decoded = decodeDataUri(buf.uri);
-      if (!decoded) throw new Error('.gltf со надворешни .bin фајлови не е поддржан — upload-ирај .glb или .gltf со embedded (data-URI) буфери.');
+      if (!decoded) throw new Error('.gltf with external .bin files is not supported — upload a .glb or .gltf with embedded (data-URI) buffers.');
       return decoded;
     });
   }
 
-  if (!json.meshes || json.meshes.length === 0) throw new Error('Фајлот не содржи meshes.');
+  if (!json.meshes || json.meshes.length === 0) throw new Error('File contains no meshes.');
 
   const geometry = extractGeometryFromGLTF(json, binBuffers);
-  if (geometry.positions.length === 0) throw new Error('Не се пронајдени темиња во моделот.');
+  if (geometry.positions.length === 0) throw new Error('No vertices found in the model.');
 
   return normalizeAndAutoSkin(geometry);
 }
 
-// ─────────────────────────────────────────────
-// 9. ГЛАВНА ФУНКЦИЈА
-// ─────────────────────────────────────────────
 function init() {
   const canvas = document.getElementById('gl-canvas');
   const gl     = canvas.getContext('webgl2');
-  if (!gl) { alert('WebGL2 не е поддржан!'); return; }
+  if (!gl) { alert('WebGL2 is not supported!'); return; }
 
-  // Компајлирај ги двата програми
   const mainProg = createProgram(gl, VS,      FS);
   const pickProg = createProgram(gl, VS_PICK, FS_PICK);
 
-  // ── Локации за главниот програм ──
   const main = {
     aPos:     gl.getAttribLocation(mainProg,  'a_position'),
     aNorm:    gl.getAttribLocation(mainProg,  'a_normal'),
@@ -873,7 +774,6 @@ function init() {
     uHLColor: gl.getUniformLocation(mainProg, 'u_highlightColor'),
   };
 
-  // ── Локации за picking програмот ──
   const pick = {
     aPos:     gl.getAttribLocation(pickProg,  'a_position'),
     aBoneIdx: gl.getAttribLocation(pickProg,  'a_boneIdx'),
@@ -886,8 +786,6 @@ function init() {
   computeBindPose();
   let mesh = buildHumanMesh();
 
-  // ── Буфери + VAO-и. Се чуваат во затворена состојба за да можат
-  //    да се re-upload-ираат кога ќе се вчита нов модел. ──
   let posBuf, normBuf, idxBuf, wtBuf, ibo;
   let mainVAO, pickVAO;
 
@@ -905,7 +803,6 @@ function init() {
     gl.vertexAttribPointer(attrib, size, gl.FLOAT, false, 0, 0);
   }
 
-  // Создава (или ре-создава) VAO-и + буфери од дадена mesh структура
   function setupBuffersForMesh(m) {
     posBuf  = makeBuffer(m.positions, gl.DYNAMIC_DRAW);
     normBuf = makeBuffer(m.normals,   gl.DYNAMIC_DRAW);
@@ -934,7 +831,6 @@ function init() {
 
   setupBuffersForMesh(mesh);
 
-  // Камера и проекција
   const proj = mat4.create();
   const view = mat4.create();
 
@@ -949,13 +845,11 @@ function init() {
 
   mat4.lookAt(view, [0, 1.1, 3.2], [0, 0.9, 0], [0, 1, 0]);
 
-  // Picking FBO (се пресоздава при resize)
   let pickFbo = setupPickFramebuffer(gl, canvas.width, canvas.height);
   window.addEventListener('resize', () => {
     pickFbo = setupPickFramebuffer(gl, canvas.width, canvas.height);
   });
 
-  // ── Mouse events ──
   canvas.addEventListener('mousedown', e => {
     const bd = getBoneData();
     onMouseDown(e, gl, pickFbo, pickProg, pickVAO, mesh, pick, proj, view, bd);
@@ -963,7 +857,6 @@ function init() {
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup',   onMouseUp);
 
-  // Двоен клик — ресетирај ја рачната ротација на последно избраната коска
   canvas.addEventListener('dblclick', () => {
     if (lastPickedBone !== -1) {
       quat.identity(BONES[lastPickedBone].manualRot);
@@ -976,7 +869,6 @@ function init() {
     return bd;
   }
 
-  // ── Upload на сопствен .gltf/.glb модел ──
   const uploadInput  = document.getElementById('model-upload-input');
   const uploadBtn     = document.getElementById('model-upload-btn');
   const uploadStatus  = document.getElementById('model-upload-status');
@@ -995,17 +887,17 @@ function init() {
       const file = uploadInput.files && uploadInput.files[0];
       if (!file) return;
 
-      setUploadStatus('Вчитувам модел…', false);
+      setUploadStatus('Loading model…', false);
       uploadBtn.disabled = true;
 
       try {
         const skinned = await loadModelFile(file);
         mesh = skinned;
         setupBuffersForMesh(mesh);
-        setUploadStatus(`Учитано: ${file.name} · ${mesh.positions.length / 3} темиња`, false);
+        setUploadStatus(`Loaded: ${file.name} · ${mesh.positions.length / 3} vertices`, false);
       } catch (err) {
         console.error(err);
-        setUploadStatus('Грешка: ' + err.message, true);
+        setUploadStatus('Error: ' + err.message, true);
       } finally {
         uploadBtn.disabled = false;
         uploadInput.value = '';
@@ -1013,10 +905,6 @@ function init() {
     });
   }
 
-  // ── PNG Screenshot ──
-  // Без preserveDrawingBuffer, canvas-от се чисти автоматски по секој фрејм,
-  // па снимката мора да се земе СИНХРОНО, веднаш по drawElements, во истиот
-  // render циклус — пред browser-от да го "swap"-ира бафер-от.
   let screenshotRequested = false;
 
   const screenshotBtn   = document.getElementById('screenshot-btn');
@@ -1031,10 +919,10 @@ function init() {
   }
 
   function downloadCanvasSnapshot() {
-    canvas.toBlob(blob => {
+       console.error('Screenshot failed (toBlob returned null).');
+      canvas.toBlob(blob => {
       if (!blob) {
-        console.error('Снимката не успеа (toBlob врати null).');
-        return;
+       return;
       }
       const url = URL.createObjectURL(blob);
       const ts  = new Date().toISOString().replace(/[:.]/g, '-');
@@ -1045,20 +933,16 @@ function init() {
       a.click();
       a.remove();
       flashScreenshotToast();
-      // Ослободи го URL-от штом downloadot започне
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, 'image/png');
   }
 
   if (screenshotBtn) {
     screenshotBtn.addEventListener('click', () => {
-      // Не земај снимка веднаш — побарај да се направи на следниот render
-      // циклус, за да гарантираме дека буферот содржи свежо нацртана сцена.
       screenshotRequested = true;
     });
   }
 
-  // ── Рендер loop ──
   let last = 0;
 
   function render(ts) {
@@ -1073,7 +957,6 @@ function init() {
     updateBoneMatrices();
     const boneData = getBoneData();
 
-    // Исчисти и рендерирај
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.07, 0.07, 0.12, 1);
@@ -1086,15 +969,13 @@ function init() {
     gl.uniformMatrix4fv(main.uBones, false, boneData);
     gl.uniform3f(main.uLight, 0.6, 1.0, 0.8);
     gl.uniform3f(main.uColor, 0.72, 0.82, 0.95);
-    gl.uniform3f(main.uHLColor, 1.0, 0.65, 0.2);  // портокалова за избрана коска
-    gl.uniform1f(main.uHL, 0.0);  // highlight на мрежата не е активиран (sidebar highlight е доволен)
+    gl.uniform3f(main.uHLColor, 1.0, 0.65, 0.2);
+    gl.uniform1f(main.uHL, 0.0);
 
     gl.bindVertexArray(mainVAO);
     gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
 
-    // Земи снимка ТОЧНО тука — буферот сега содржи токму она што е нацртано горе,
-    // пред следниот rAF циклус да го избрише.
     if (screenshotRequested) {
       screenshotRequested = false;
       downloadCanvasSnapshot();
@@ -1105,14 +986,12 @@ function init() {
 
   requestAnimationFrame(render);
 
-  // ── UI копчиња (анимации) ──
   document.querySelectorAll('[data-anim]').forEach(btn => {
     btn.addEventListener('click', () => {
       currentAnim = btn.dataset.anim;
       animTime    = 0;
       poseMode    = (btn.dataset.anim === 'pose');
 
-      // Ресетирај рачни ротации кога се враќаш на анимација
       if (!poseMode) {
         BONES.forEach(b => quat.identity(b.manualRot));
         dragBone       = -1;

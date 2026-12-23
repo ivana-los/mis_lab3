@@ -19,15 +19,14 @@
       overflow: hidden;
     }
 
-    /* ── TOOLBAR ── */
     header {
       display: flex;
       align-items: center;
       gap: 16px;
       padding: 0 20px;
       height: 48px;
-      border-bottom: 0.5px solid rgba(100,160,255,0.12);
-      background: rgba(255,255,255,0.02);
+      border-bottom: 0.5px solid #64A0FF1F;
+      background: #FFFFFF05;
       flex-shrink: 0;
       z-index: 10;
     }
@@ -54,7 +53,7 @@
     .divider-v {
       width: 0.5px;
       height: 20px;
-      background: rgba(100,160,255,0.15);
+      background: #64A0FF26;
     }
 
     .toolbar-label {
@@ -62,10 +61,9 @@
       font-weight: 500;
       letter-spacing: 1.5px;
       text-transform: uppercase;
-      color: rgba(180,200,240,0.3);
+      color: #B4C8F04D;
     }
 
-    /* Upload копче — лево од анимациските копчиња, дискретно одвоено */
     .upload-group {
       display: flex;
       align-items: center;
@@ -77,9 +75,9 @@
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      background: rgba(255,255,255,0.04);
-      border: 0.5px solid rgba(100,200,180,0.3);
-      color: rgba(150,220,200,0.8);
+      background: #FFFFFF0A;
+      border: 0.5px solid #64C8B44D;
+      color: #96DCC8CC;
       font-family: 'Inter', sans-serif;
       font-size: 11px;
       font-weight: 500;
@@ -92,9 +90,9 @@
     }
 
     .upload-btn:hover {
-      background: rgba(100,200,180,0.1);
-      border-color: rgba(100,200,180,0.55);
-      color: rgba(170,235,215,0.95);
+      background: #64C8B41A;
+      border-color: #64C8B48C;
+      color: #AAEBD7F2;
     }
 
     .upload-btn:disabled {
@@ -118,7 +116,7 @@
     #model-upload-status {
       font-size: 10.5px;
       letter-spacing: 0.3px;
-      color: rgba(150,220,200,0.55);
+      color: #96DCC88C;
       max-width: 220px;
       white-space: nowrap;
       overflow: hidden;
@@ -128,16 +126,15 @@
     }
 
     #model-upload-status.visible { opacity: 1; }
-    #model-upload-status.error   { color: rgba(255, 130, 110, 0.8); }
+    #model-upload-status.error   { color: #FF826ECC; }
 
-    /* Screenshot копче — иста pill форма, amber акцент (се совпаѓа со bone-highlight боја) */
     .screenshot-btn {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      background: rgba(255,255,255,0.04);
-      border: 0.5px solid rgba(255,170,70,0.3);
-      color: rgba(255,200,140,0.8);
+      background: #FFFFFF0A;
+      border: 0.5px solid #FFAA464D;
+      color: #FFC88CCC;
       font-family: 'Inter', sans-serif;
       font-size: 11px;
       font-weight: 500;
@@ -150,9 +147,9 @@
     }
 
     .screenshot-btn:hover {
-      background: rgba(255,160,60,0.1);
-      border-color: rgba(255,160,60,0.55);
-      color: rgba(255,210,160,0.95);
+      background: #FFA03C1A;
+      border-color: #FFA03C8C;
+      color: #FFD2A0F2;
     }
 
     .screenshot-btn svg {
@@ -164,11 +161,10 @@
       stroke-linejoin: round;
     }
 
-    /* Кратка "Снимено" порака — се појавува и исчезнува по клик */
     .screenshot-toast {
       font-size: 10.5px;
       letter-spacing: 0.3px;
-      color: rgba(255,200,140,0.75);
+      color: #FFC88CBF;
       opacity: 0;
       transition: opacity 0.2s;
       pointer-events: none;
@@ -176,16 +172,15 @@
 
     .screenshot-toast.visible { opacity: 1; }
 
-    /* Анимациски копчиња */
     .anim-btns {
       display: flex;
       gap: 6px;
     }
 
     .anim-btns button {
-      background: rgba(255,255,255,0.04);
-      border: 0.5px solid rgba(100,160,255,0.2);
-      color: rgba(180,210,255,0.55);
+      background: #FFFFFF0A;
+      border: 0.5px solid #64A0FF33;
+      color: #B4D2FF8C;
       font-family: 'Inter', sans-serif;
       font-size: 11px;
       font-weight: 500;
@@ -198,30 +193,28 @@
     }
 
     .anim-btns button:hover {
-      background: rgba(100,160,255,0.08);
-      border-color: rgba(100,160,255,0.35);
-      color: rgba(180,210,255,0.85);
+      background: #64A0FF14;
+      border-color: #64A0FF59;
+      color: #B4D2FFD9;
     }
 
     .anim-btns button.active {
-      background: rgba(100,160,255,0.14);
-      border-color: rgba(100,160,255,0.5);
-      color: rgba(200,225,255,0.95);
+      background: #64A0FF24;
+      border-color: #64A0FF80;
+      color: #C8E1FFF2;
     }
 
-    /* ── MAIN LAYOUT ── */
     .workspace {
       display: flex;
       flex: 1;
       overflow: hidden;
     }
 
-    /* ── SIDEBAR ── */
     aside {
       width: 210px;
       flex-shrink: 0;
-      border-right: 0.5px solid rgba(100,160,255,0.1);
-      background: rgba(255,255,255,0.015);
+      border-right: 0.5px solid #64A0FF1A;
+      background: #FFFFFF04;
       display: flex;
       flex-direction: column;
       overflow-y: auto;
@@ -233,7 +226,7 @@
       font-weight: 500;
       letter-spacing: 2px;
       text-transform: uppercase;
-      color: rgba(130,170,220,0.35);
+      color: #82AADC59;
       padding: 0 14px 8px;
     }
 
@@ -244,7 +237,7 @@
     .bone-list li {
       font-size: 12px;
       font-weight: 400;
-      color: rgba(180,205,240,0.5);
+      color: #B4CDF080;
       padding: 5px 14px;
       cursor: default;
       display: flex;
@@ -255,38 +248,37 @@
     }
 
     .bone-list li:hover {
-      color: rgba(180,205,240,0.85);
+      color: #B4CDF0D9;
     }
 
     .bone-dot {
       width: 5px; height: 5px;
       border-radius: 50%;
-      background: rgba(100,200,180,0.5);
+      background: #64C8B480;
       flex-shrink: 0;
     }
 
-    .bone-dot.arm  { background: rgba(100,200,180,0.6); }
-    .bone-dot.leg  { background: rgba(160,140,255,0.6); }
-    .bone-dot.core { background: rgba(100,170,255,0.6); }
+    .bone-dot.arm  { background: #64C8B499; }
+    .bone-dot.leg  { background: #A08CFF99; }
+    .bone-dot.core { background: #64AAFF99; }
 
     .bone-child { padding-left: 26px !important; }
 
     .bone-list li.selected {
-      color: rgba(255, 175, 80, 0.95);
-      border-left-color: rgba(255, 160, 60, 0.7);
-      background: rgba(255, 140, 40, 0.06);
+      color: #FFAF50F2;
+      border-left-color: #FFA03CB3;
+      background: #FF8C280F;
     }
 
-    /* Tooltip — покажува името на избраната коска */
     #bone-tip {
       position: absolute;
       bottom: 16px; left: 50%;
       transform: translateX(-50%);
       font-size: 11px; font-weight: 500;
       letter-spacing: 1.5px; text-transform: uppercase;
-      color: rgba(255, 175, 80, 0.8);
-      background: rgba(20, 15, 5, 0.75);
-      border: 0.5px solid rgba(255, 160, 60, 0.25);
+      color: #FFAF50CC;
+      background: #140F05BF;
+      border: 0.5px solid #FFA03C40;
       padding: 5px 14px; border-radius: 4px;
       pointer-events: none;
       opacity: 0;
@@ -295,7 +287,6 @@
 
     #bone-tip:not(:empty) { opacity: 1; }
 
-    /* ── CANVAS ── */
     .canvas-wrap {
       flex: 1;
       position: relative;
@@ -307,7 +298,6 @@
       height: 100%;
     }
 
-    /* Overlay info */
     .canvas-overlay {
       position: absolute;
       bottom: 16px;
@@ -315,17 +305,17 @@
       transform: translateX(-50%);
       font-size: 10px;
       letter-spacing: 1px;
-      color: rgba(130,160,220,0.25);
+      color: #82A0DC40;
       pointer-events: none;
       white-space: nowrap;
     }
 
-    /* Bone count badge */
+    
     .badge {
       position: absolute;
       top: 12px; right: 14px;
       font-size: 10px;
-      color: rgba(130,160,220,0.35);
+      color: #82A0DC59;
       letter-spacing: 0.5px;
       pointer-events: none;
     }
@@ -333,7 +323,6 @@
 </head>
 <body>
 
-  <!-- TOOLBAR -->
   <header>
     <a href="index.html" class="logo">
       <img src="logo.png" alt="logo">
@@ -352,10 +341,10 @@
       <input id="model-upload-input" type="file" accept=".gltf,.glb">
     </div>
 
-    <span id="screenshot-toast" class="screenshot-toast">Снимено</span>
+    <span id="screenshot-toast" class="screenshot-toast">Saved</span>
     <button id="screenshot-btn" class="screenshot-btn" type="button">
       <svg viewBox="0 0 16 16"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h1.2l.5-1h5.6l.5 1h1.2A1.5 1.5 0 0 1 14 5.5v6A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-6Z"/><circle cx="8" cy="8.2" r="2.3"/></svg>
-      Snimi poza
+      Save pose
     </button>
 
     <div class="anim-btns">
@@ -365,10 +354,8 @@
     </div>
   </header>
 
-  <!-- WORKSPACE -->
   <div class="workspace">
 
-    <!-- BONE HIERARCHY PANEL -->
     <aside>
       <p class="panel-title">Bone Hierarchy</p>
       <ul class="bone-list">
@@ -395,16 +382,14 @@
       </ul>
     </aside>
 
-    <!-- WEBGL CANVAS -->
     <div class="canvas-wrap">
-      <canvas id="gl-canvas"></canvas>
+      <canvas id="gl-canvas"></canvas><-- WebGL canvas za rendering context da zemime  -->
       <span class="canvas-overlay">PUPPET LAB </span>
       <div id="bone-tip"></div>
     </div>
 
   </div>
 
-  <!-- gl-matrix (мора пред main.js) -->
   <script src="./node_modules/gl-matrix/gl-matrix-min.js"></script>
   <script src="main.js"></script>
 
