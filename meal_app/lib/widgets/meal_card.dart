@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/meal.dart';
-
+import 'favorite_button.dart';
 class MealCard extends StatelessWidget {
   final Meal meal;
   final VoidCallback onTap;
@@ -16,8 +16,15 @@ class MealCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: Image.network(meal.image, fit: BoxFit.cover)),
-            SizedBox(
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.network(meal.image, fit: BoxFit.cover),
+                  Positioned(top: 4, right: 4, child: FavoriteButton(meal: meal)),
+                ],
+              ),
+            ),            SizedBox(
               height: 56,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../models/category.dart';
 import '../services/meal_service.dart';
@@ -6,7 +7,7 @@ import '../widgets/category_card.dart';
 import '../widgets/random_button.dart';
 import '../widgets/search_field.dart';
 import 'meals_screen.dart';
-
+import 'favorites_screen.dart';
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
 
@@ -22,8 +23,17 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Categories'),
-        actions: const [RandomButton()],
-      ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.favorite),
+            tooltip: 'Favorites',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+            ),
+          ),
+          const RandomButton(),
+        ],      ),
       body: Column(
         children: [
           SearchField(
